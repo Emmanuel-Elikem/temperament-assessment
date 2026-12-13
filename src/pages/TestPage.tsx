@@ -11,6 +11,7 @@ import { Progress } from "@/components/ui/progress"
 import { ENCOURAGEMENT, NUDGE, progressCaption } from "@/data/copy.ts"
 import { QUESTIONS, QUESTION_COUNT, sectionOf } from "@/data/questions.ts"
 import { finishTest, loadTest, saveAnswers, type PublicParticipant } from "@/lib/api.ts"
+import { localTest, rememberTest } from "@/lib/localTests.ts"
 import { answeredCount, peekLean, shouldNudge, type PeekLean } from "@/lib/scoring.ts"
 import type { Answer } from "@/lib/types.ts"
 
@@ -30,13 +31,17 @@ export function TestPage() {
   const [peek, setPeek] = useState<{ lean: PeekLean; checkpoint: number } | null>(null)
   const [calculating, setCalculating] = useState(false)
   const shownAt = useRef(0)
+  const deviceKey = useRef("")
   const recent = useRef<number[]>([])
   const busy = useRef(false)
   const pending = useRef<number | "end" | null>(null)
 
   useEffect(() => {
     let gone = false
-    loadTest(id)
+    const onThisPhone = localTest(id)
+    if (!onThisPhone) return
+    deviceKey.current = onThisPhone.deviceKey
+    loadTest(id, onThisPhone.deviceKey)
       .then((result) => {
         if (gone) return
         if (result.participant.status === "complete") {
@@ -61,8 +66,18 @@ export function TestPage() {
   useEffect(() => {
     if (!calculating || !participant) return
     const timer = window.setTimeout(() => {
-      finishTest(participant.id)
-        .then(() => navigate(`/result/${participant.id}`))
+      finishTest(participant.id, deviceKey.current)
+        .then((result) => {
+          const kept = localTest(participant.id)
+          if (kept) {
+            rememberTest({
+              ...kept,
+              status: "complete",
+              answered: Object.keys(result.participant.answers).length,
+            })
+          }
+          navigate(`/result/${participant.id}`)
+        })
         .catch((caught: unknown) => {
           setCalculating(false)
           toast.error(caught instanceof Error ? caught.message : "We could not finish the test.")
@@ -92,8 +107,12 @@ export function TestPage() {
     busy.current = true
     setSave("saving")
     try {
-      await saveAnswers(id, nextAnswers, nextTimings)
+      await saveAnswers(id, deviceKey.current, nextAnswers, nextTimings)
       setSave("saved")
+      const kept = localTest(id)
+      if (kept) {
+        rememberTest({ ...kept, answered: Object.keys(nextAnswers).length, status: "in_progress" })
+      }
     } catch (caught) {
       setSave("error")
       toast.error(caught instanceof Error ? caught.message : "Not saved. Check your connection.")
@@ -123,6 +142,18 @@ export function TestPage() {
     setStreak((value) => value + 1)
     const nextIndex = index + 1 >= QUESTION_COUNT ? "end" : index + 1
     void commit(nextAnswers, nextTimings, nextIndex)
+  }
+
+  const onThisPhone = localTest(id)
+
+  if (!onThisPhone) {
+    return (
+      <Shell>
+        <h1 className="font-heading text-3xl">Started on another phone</h1>
+        <p className="mt-2 text-sm text-muted-foreground">This test stays on the phone that began it. Start again here with your name, and download the result before you leave.</p>
+        <Button className="mt-4" onClick={() => navigate("/")}>Back to the start</Button>
+      </Shell>
+    )
   }
 
   if (error) {

@@ -50,10 +50,10 @@ export function createJsonStore(filePath: string): Store {
     findByNameKey(key) {
       return run(async () => (await load()).find((person) => person.nameKey === key) ?? null)
     },
-    create(name) {
+    create(name, deviceKeyHash) {
       return run(async () => {
         const people = await load()
-        const participant = freshParticipant(name)
+        const participant = freshParticipant(name, deviceKeyHash)
         people.push(participant)
         await persist(people)
         return participant

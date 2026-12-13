@@ -65,28 +65,28 @@ describe("participant and admin API", () => {
     const created = await request(app).post("/api/participants").set(headers).send({ name: "Ama  Mensah" })
     expect(created.status).toBe(201)
     const id = created.body.participant.id as string
+    const deviceKey = created.body.deviceKey as string
+    expect(deviceKey.length).toBeGreaterThan(20)
+    expect(created.body.participant.deviceKeyHash).toBeUndefined()
+    const device = { ...headers, "X-Device-Key": deviceKey }
 
     const again = await request(app).post("/api/participants").set(headers).send({ name: "ama mensah" })
-    expect(again.status).toBe(200)
-    expect(again.body.participant.id).toBe(id)
-    expect(again.body.created).toBe(false)
+    expect(again.status).toBe(201)
+    expect(again.body.participant.id).not.toBe(id)
 
-    const search = await request(app).get("/api/participants/search").query({ q: "am" })
-    expect(search.body.matches[0].name).toBe("Ama Mensah")
-    expect(search.body.matches[0].answered).toBe(0)
-    expect(search.body.matches[0].answers).toBeUndefined()
+    const hidden = await request(app).get(`/api/participants/${id}`)
+    expect(hidden.status).toBe(404)
+    const otherPhone = await request(app).get(`/api/participants/${id}`).set("X-Device-Key", again.body.deviceKey as string)
+    expect(otherPhone.status).toBe(404)
 
-    const short = await request(app).get("/api/participants/search").query({ q: "a" })
-    expect(short.body.matches).toEqual([])
-
-    const early = await request(app).post(`/api/participants/${id}/complete`).set(headers).send({})
+    const early = await request(app).post(`/api/participants/${id}/complete`).set(device).send({})
     expect(early.status).toBe(400)
 
     const answers = allAnswers()
     const firstId = QUESTIONS[0].id
     const saved = await request(app)
       .patch(`/api/participants/${id}/answers`)
-      .set(headers)
+      .set(device)
       .send({ answers: { [firstId]: answers[firstId] }, timings: { [firstId]: 3200 } })
     expect(saved.status).toBe(200)
     expect(saved.body.participant.answers[firstId]).toEqual(answers[firstId])
@@ -95,11 +95,11 @@ describe("participant and admin API", () => {
     delete rest[firstId]
     const full = await request(app)
       .patch(`/api/participants/${id}/answers`)
-      .set(headers)
+      .set(device)
       .send({ answers: rest, timings: Object.fromEntries(QUESTIONS.map((question) => [question.id, 3500])) })
     expect(full.status).toBe(200)
 
-    const done = await request(app).post(`/api/participants/${id}/complete`).set(headers).send({})
+    const done = await request(app).post(`/api/participants/${id}/complete`).set(device).send({})
     expect(done.status).toBe(200)
     expect(done.body.participant.result.primary).toBe("melancholic")
     expect(done.body.participant.status).toBe("complete")
@@ -111,14 +111,16 @@ describe("participant and admin API", () => {
     expect(login.status).toBe(200)
     const token = login.body.token as string
 
-    const hidden = await request(app).get("/api/admin/participants")
-    expect(hidden.status).toBe(401)
+    const locked = await request(app).get("/api/admin/participants")
+    expect(locked.status).toBe(401)
 
     const list = await request(app).get("/api/admin/participants").set("Authorization", `Bearer ${token}`)
-    expect(list.body.participants).toHaveLength(1)
-    expect(list.body.participants[0].name).toBe("Ama Mensah")
-    expect(list.body.participants[0].result.primary).toBe("melancholic")
-    expect(list.body.participants[0].answers).toBeUndefined()
+    expect(list.body.participants).toHaveLength(2)
+    const finished = list.body.participants.find((person: { id: string }) => person.id === id)
+    expect(finished.name).toBe("Ama Mensah")
+    expect(finished.result.primary).toBe("melancholic")
+    expect(finished.deviceKeyHash).toBeUndefined()
+    expect(finished.answers).toBeUndefined()
 
     const csv = await request(app).get("/api/admin/export.csv").set("Authorization", `Bearer ${token}`)
     expect(csv.status).toBe(200)

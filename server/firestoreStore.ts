@@ -51,8 +51,8 @@ export async function createFirestoreStore(): Promise<Store> {
       const doc = snap.docs[0]
       return doc ? decode(doc.id, doc.data()) : null
     },
-    async create(name) {
-      const participant = freshParticipant(name)
+    async create(name, deviceKeyHash) {
+      const participant = freshParticipant(name, deviceKeyHash)
       await collection.doc(participant.id).set(participant)
       return participant
     },

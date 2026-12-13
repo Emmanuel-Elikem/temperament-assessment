@@ -60,6 +60,6 @@ test("a leader can pause, resume, finish, and the pastor can see them", async ({
   await page.goto("/admin")
   await page.getByTestId("admin-passcode").fill(process.env.E2E_ADMIN_PASSWORD ?? "")
   await page.getByTestId("admin-login").click()
-  await expect(page.getByText("Kojo Boateng")).toBeVisible()
+  await expect(page.getByText("Kojo Boateng").first()).toBeVisible()
   await expect(page.getByText("Finished").first()).toBeVisible()
 })

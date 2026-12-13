@@ -1,6 +1,6 @@
 # First Love Church temperament test
 
-A short temperament test for leaders at First Love Church, Cape Coast. Someone types their name, answers 28 questions, and gets a blend of the four temperaments: Sanguine, Choleric, Melancholic, and Phlegmatic. If they leave halfway, they type their name again and pick it from the list to continue. At the end they can download a PDF. The pastor opens `/admin` with a passcode to see who has finished and what came back.
+A short temperament test for leaders at First Love Church, Cape Coast. Someone types their name, answers 28 questions, and gets a blend of the four temperaments: Sanguine, Choleric, Melancholic, and Phlegmatic. If they leave halfway, they can pick their name again on the same phone. Another phone cannot open that test. At the end they download a PDF. The pastor opens `/admin` with a passcode to see who has finished and what came back.
 
 This is a reflection tool for ministry, not a clinical assessment.
 

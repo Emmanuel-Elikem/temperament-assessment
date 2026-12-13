@@ -3,11 +3,12 @@ import express from "express"
 import { z } from "zod"
 
 import { QUESTIONS } from "../src/data/questions.ts"
-import { isValidName, nameKey } from "../src/lib/names.ts"
+import { isValidName } from "../src/lib/names.ts"
 import { buildResult, isComplete } from "../src/lib/scoring.ts"
 import type { Answer, Participant, Temperament } from "../src/lib/types.ts"
 import { TEMPERAMENTS } from "../src/lib/types.ts"
 import { adminMode, passcodeMatches, signToken, verifyToken } from "./auth.ts"
+import { deviceKeyMatches, hashDeviceKey, newDeviceKey } from "./deviceKey.ts"
 import type { Store } from "./store.ts"
 
 const answerSchema = z.discriminatedUnion("kind", [
@@ -108,6 +109,16 @@ function knownAnswer(questionId: string, answer: Answer) {
   return answer.kind === "choice" && (question.choices ?? []).some((choice) => choice.id === answer.choiceId)
 }
 
+async function ownedParticipant(store: Store, req: Request, res: Response) {
+  const participant = await store.get(String(req.params.id))
+  const key = req.get("x-device-key") ?? ""
+  if (!participant || !deviceKeyMatches(key, participant.deviceKeyHash)) {
+    res.status(404).json({ error: "This test stays on the phone that started it." })
+    return null
+  }
+  return participant
+}
+
 function csvCell(value: string | number) {
   const text = String(value)
   if (/[",\n]/.test(text)) return `"${text.replaceAll('"', '""')}"`
@@ -121,45 +132,30 @@ export function createRouter(store: Store) {
     res.json({ ok: true })
   })
 
-  router.get("/participants/search", async (req, res) => {
-    const query = String(req.query.q ?? "").trim()
-    if (query.length < 2 || query.length > 80) {
-      res.json({ matches: [] })
-      return
-    }
-    const matches = await store.search(query)
-    res.json({ matches })
-  })
-
   router.post("/participants", async (req, res) => {
     const name = typeof req.body?.name === "string" ? req.body.name : ""
     if (!isValidName(name)) {
       res.status(400).json({ error: "Enter a full name, using letters." })
       return
     }
-    const existing = await store.findByNameKey(nameKey(name))
-    if (existing) {
-      res.json({ participant: publicView(existing), created: false })
-      return
-    }
     if (!withinLimit(createAttempts, clientKey(req), 40, 10 * 60 * 1000)) {
       res.status(429).json({ error: "Too many new names just now. Wait a few minutes and try again." })
       return
     }
-    const created = await store.create(name)
-    res.status(201).json({ participant: publicView(created), created: true })
+    const deviceKey = newDeviceKey()
+    const created = await store.create(name, hashDeviceKey(deviceKey))
+    res.status(201).json({ participant: publicView(created), deviceKey, created: true })
   })
 
   router.get("/participants/:id", async (req, res) => {
-    const participant = await store.get(String(req.params.id))
-    if (!participant) {
-      res.status(404).json({ error: "We could not find that test." })
-      return
-    }
+    const participant = await ownedParticipant(store, req, res)
+    if (!participant) return
     res.json({ participant: publicView(participant) })
   })
 
   router.patch("/participants/:id/answers", async (req, res) => {
+    const owner = await ownedParticipant(store, req, res)
+    if (!owner) return
     const parsed = progressSchema.safeParse(req.body)
     if (!parsed.success) {
       res.status(400).json({ error: "Those answers could not be saved." })
@@ -190,11 +186,8 @@ export function createRouter(store: Store) {
   })
 
   router.post("/participants/:id/complete", async (req, res) => {
-    const participant = await store.get(String(req.params.id))
-    if (!participant) {
-      res.status(404).json({ error: "We could not find that test." })
-      return
-    }
+    const participant = await ownedParticipant(store, req, res)
+    if (!participant) return
     if (participant.status === "complete" && participant.result) {
       res.json({ participant: publicView(participant) })
       return

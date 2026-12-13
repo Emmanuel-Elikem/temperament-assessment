@@ -1,4 +1,4 @@
-import type { Answer, ParticipantStatus, Result, SearchHit } from "./types.ts"
+import type { Answer, ParticipantStatus, Result } from "./types.ts"
 
 export type PublicParticipant = {
   id: string
@@ -29,9 +29,8 @@ async function read<T>(response: Response): Promise<T> {
   return body as T
 }
 
-export async function searchNames(query: string) {
-  const response = await fetch(`/api/participants/search?q=${encodeURIComponent(query)}`)
-  return read<{ matches: SearchHit[] }>(response)
+function deviceHeaders(deviceKey: string) {
+  return { "Content-Type": "application/json", "X-Device-Key": deviceKey }
 }
 
 export async function startTest(name: string) {
@@ -40,31 +39,32 @@ export async function startTest(name: string) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name }),
   })
-  return read<{ participant: PublicParticipant; created: boolean }>(response)
+  return read<{ participant: PublicParticipant; deviceKey: string; created: boolean }>(response)
 }
 
-export async function loadTest(id: string) {
-  const response = await fetch(`/api/participants/${id}`)
+export async function loadTest(id: string, deviceKey: string) {
+  const response = await fetch(`/api/participants/${id}`, { headers: { "X-Device-Key": deviceKey } })
   return read<{ participant: PublicParticipant }>(response)
 }
 
 export async function saveAnswers(
   id: string,
+  deviceKey: string,
   answers: Record<string, Answer>,
   timings: Record<string, number>,
 ) {
   const response = await fetch(`/api/participants/${id}/answers`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
+    headers: deviceHeaders(deviceKey),
     body: JSON.stringify({ answers, timings }),
   })
   return read<{ participant: PublicParticipant; locked: boolean }>(response)
 }
 
-export async function finishTest(id: string) {
+export async function finishTest(id: string, deviceKey: string) {
   const response = await fetch(`/api/participants/${id}/complete`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: deviceHeaders(deviceKey),
     body: "{}",
   })
   return read<{ participant: PublicParticipant }>(response)

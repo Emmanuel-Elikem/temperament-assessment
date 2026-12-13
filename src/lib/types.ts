@@ -66,6 +66,7 @@ export type Participant = {
   id: string
   name: string
   nameKey: string
+  deviceKeyHash: string
   answers: Record<string, Answer>
   timings: Record<string, number>
   status: ParticipantStatus

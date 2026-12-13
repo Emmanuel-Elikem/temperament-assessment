@@ -7,7 +7,7 @@ const SCHEMA = `
 create table if not exists participants (
   id text primary key,
   name text not null,
-  name_key text not null unique,
+  name_key text not null,
   data jsonb not null,
   updated_at timestamptz not null default now()
 );
@@ -24,6 +24,7 @@ function fromRow(data: Participant): Participant {
 export async function createPgStore(databaseUrl: string): Promise<Store> {
   const pool = new pg.Pool({ connectionString: databaseUrl, max: 5 })
   await pool.query(SCHEMA)
+  await pool.query("alter table participants drop constraint if exists participants_name_key_key")
 
   async function one(id: string): Promise<Participant | null> {
     const result = await pool.query<{ data: Participant }>("select data from participants where id = $1", [id])
@@ -46,8 +47,8 @@ export async function createPgStore(databaseUrl: string): Promise<Store> {
       )
       return result.rows[0] ? fromRow(result.rows[0].data) : null
     },
-    async create(name) {
-      const participant = freshParticipant(name)
+    async create(name, deviceKeyHash) {
+      const participant = freshParticipant(name, deviceKeyHash)
       await pool.query(
         "insert into participants (id, name, name_key, data, updated_at) values ($1, $2, $3, $4::jsonb, $5)",
         [participant.id, participant.name, participant.nameKey, JSON.stringify(participant), participant.updatedAt],

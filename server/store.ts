@@ -5,7 +5,7 @@ import type { Answer, Participant, Result, SearchHit } from "../src/lib/types.ts
 export type Store = {
   search(query: string): Promise<SearchHit[]>
   findByNameKey(key: string): Promise<Participant | null>
-  create(name: string): Promise<Participant>
+  create(name: string, deviceKeyHash: string): Promise<Participant>
   get(id: string): Promise<Participant | null>
   saveProgress(
     id: string,
@@ -17,12 +17,13 @@ export type Store = {
   remove(id: string): Promise<boolean>
 }
 
-export function freshParticipant(name: string): Participant {
+export function freshParticipant(name: string, deviceKeyHash: string): Participant {
   const now = new Date().toISOString()
   return {
     id: crypto.randomUUID(),
     name: name.trim().replace(/\s+/g, " "),
     nameKey: nameKey(name),
+    deviceKeyHash,
     answers: {},
     timings: {},
     status: "in_progress",

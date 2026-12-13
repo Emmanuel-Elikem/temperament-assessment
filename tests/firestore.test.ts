@@ -25,7 +25,7 @@ describe.skipIf(!emulator)("firestore store", () => {
 
   it("saves a leader and finds them by name", async () => {
     const store = await createFirestoreStore()
-    const created = await store.create("Adwoa Quaye")
+    const created = await store.create("Adwoa Quaye", "hash-for-this-phone")
     const found = await store.findByNameKey("adwoa quaye")
     expect(found?.id).toBe(created.id)
     const saved = await store.saveProgress(created.id, { q1: { kind: "choice", choiceId: "q1p" } }, { q1: 2400 })

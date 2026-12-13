@@ -7,6 +7,7 @@ import { WHY_IT_MATTERS } from "@/data/copy.ts"
 import { blendText, PROFILES } from "@/data/temperaments.ts"
 import { celebrate } from "@/lib/confetti.ts"
 import { loadTest, type PublicParticipant } from "@/lib/api.ts"
+import { localTest } from "@/lib/localTests.ts"
 import { downloadResult } from "@/lib/pdf.ts"
 import { TEMPERAMENTS } from "@/lib/types.ts"
 
@@ -18,7 +19,9 @@ export function ResultPage() {
 
   useEffect(() => {
     let gone = false
-    loadTest(id)
+    const onThisPhone = localTest(id)
+    if (!onThisPhone) return
+    loadTest(id, onThisPhone.deviceKey)
       .then((result) => {
         if (gone) return
         if (result.participant.status !== "complete" || !result.participant.result) {
@@ -36,6 +39,16 @@ export function ResultPage() {
       gone = true
     }
   }, [id, navigate])
+
+  if (!localTest(id)) {
+    return (
+      <Shell>
+        <h1 className="font-heading text-3xl">Result stays on that phone</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Open the phone that took the test and download it there.</p>
+        <Button className="mt-4" onClick={() => navigate("/")}>Start again</Button>
+      </Shell>
+    )
+  }
 
   if (error) {
     return (

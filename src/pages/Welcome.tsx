@@ -1,53 +1,53 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useNavigate } from "react-router"
 
 import { Shell } from "@/components/Shell.tsx"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { HOOK } from "@/data/copy.ts"
+import { QUESTION_COUNT } from "@/data/questions.ts"
 import { PROFILES } from "@/data/temperaments.ts"
-import { searchNames, startTest } from "@/lib/api.ts"
+import { startTest } from "@/lib/api.ts"
+import { listLocalTests, matchLocalTests, rememberTest, type LocalTest } from "@/lib/localTests.ts"
 import { isValidName } from "@/lib/names.ts"
-import type { SearchHit } from "@/lib/types.ts"
 
 export function WelcomePage() {
   const navigate = useNavigate()
   const [name, setName] = useState("")
-  const [matches, setMatches] = useState<SearchHit[]>([])
-  const [matchQuery, setMatchQuery] = useState("")
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const matches = matchLocalTests(name)
 
-  useEffect(() => {
-    const query = name.trim()
-    if (query.length < 2) return
-    const timer = window.setTimeout(() => {
-      searchNames(query)
-        .then((result) => {
-          setMatchQuery(query)
-          setMatches(result.matches)
-        })
-        .catch(() => {
-          setMatchQuery(query)
-          setMatches([])
-        })
-    }, 180)
-    return () => window.clearTimeout(timer)
-  }, [name])
+  function openLocal(test: LocalTest) {
+    const path = test.status === "complete" ? `/result/${test.id}` : `/test/${test.id}`
+    navigate(path)
+  }
 
-  async function begin(chosen?: string) {
-    const fullName = (chosen ?? name).trim()
+  async function begin() {
+    const fullName = name.trim()
     if (!isValidName(fullName)) {
       setError("Enter your full name, the way people in church know you.")
+      return
+    }
+    const already = listLocalTests().find((test) => test.name.toLowerCase() === fullName.toLowerCase())
+    if (already) {
+      openLocal(already)
       return
     }
     setBusy(true)
     setError(null)
     try {
       const result = await startTest(fullName)
-      const path = result.participant.status === "complete" ? `/result/${result.participant.id}` : `/test/${result.participant.id}`
-      navigate(path)
+      rememberTest({
+        id: result.participant.id,
+        name: result.participant.name,
+        deviceKey: result.deviceKey,
+        status: result.participant.status,
+        answered: Object.keys(result.participant.answers).length,
+        total: QUESTION_COUNT,
+      })
+      navigate(`/test/${result.participant.id}`)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "We could not start the test.")
       setBusy(false)
@@ -89,6 +89,7 @@ export function WelcomePage() {
         <label htmlFor="full-name" className="text-sm font-medium">
           Your full name
         </label>
+        <p className="mt-1 text-xs text-muted-foreground">If you already started on this phone, your name will appear as you type. Another phone cannot open it.</p>
         <Input
           id="full-name"
           data-testid="full-name"
@@ -102,7 +103,7 @@ export function WelcomePage() {
           }}
           onFocus={() => setOpen(true)}
         />
-        {open && name.trim().length >= 2 && matchQuery === name.trim() && matches.length > 0 ? (
+        {open && matches.length > 0 ? (
           <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-border bg-card shadow-lg" role="listbox">
             {matches.map((match) => (
               <li key={match.id}>
@@ -113,7 +114,7 @@ export function WelcomePage() {
                   onClick={() => {
                     setName(match.name)
                     setOpen(false)
-                    void begin(match.name)
+                    openLocal(match)
                   }}
                 >
                   <span className="font-medium">{match.name}</span>
