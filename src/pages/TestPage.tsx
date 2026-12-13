@@ -25,6 +25,7 @@ export function TestPage() {
   const [timings, setTimings] = useState<Record<string, number>>({})
   const [index, setIndex] = useState(0)
   const [sliderDraft, setSliderDraft] = useState<{ index: number; value: number } | null>(null)
+  const [multiDraft, setMultiDraft] = useState<{ index: number; choiceIds: string[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [save, setSave] = useState<"saved" | "saving" | "error">("saved")
   const [streak, setStreak] = useState(0)
@@ -90,6 +91,15 @@ export function TestPage() {
   const currentAnswer = question ? answers[question.id] : undefined
   const savedSlider = currentAnswer?.kind === "slider" ? currentAnswer.value : 50
   const slider = sliderDraft?.index === index ? sliderDraft.value : savedSlider
+  const maxSelections = question?.maxSelections ?? 1
+  const isMulti = maxSelections > 1
+  const savedChoices =
+    currentAnswer?.kind === "choices"
+      ? currentAnswer.choiceIds
+      : currentAnswer?.kind === "choice"
+        ? [currentAnswer.choiceId]
+        : []
+  const selectedChoices = multiDraft?.index === index ? multiDraft.choiceIds : savedChoices
   const count = answeredCount(answers)
   const section = sectionOf(index)
 
@@ -199,19 +209,32 @@ export function TestPage() {
         {section ? ` · ${section.kicker}` : ""}
       </p>
 
-      <div className="mt-6" data-testid="question" data-question-id={question.id}>
+      <div className="mt-6" data-testid="question" data-question-id={question.id} data-multi-select={isMulti ? "true" : "false"}>
         <h1 className="font-heading text-2xl leading-snug text-balance">{question.prompt}</h1>
         {question.hint ? <p className="mt-2 text-sm text-muted-foreground">{question.hint}</p> : null}
         <div className="mt-5">
           <QuestionCard
             question={question}
             answer={answers[question.id]}
+            selectedChoices={selectedChoices}
             slider={slider}
             onSlider={(value) => setSliderDraft({ index, value })}
             onChoose={(choiceId) => {
               const next = { ...answers, [question.id]: { kind: "choice" as const, choiceId } }
               setAnswers(next)
               advance(next, stamp(question.id))
+            }}
+            onToggleChoice={(choiceId) => {
+              const already = selectedChoices.includes(choiceId)
+              if (already) {
+                setMultiDraft({ index, choiceIds: selectedChoices.filter((item) => item !== choiceId) })
+                return
+              }
+              if (selectedChoices.length >= maxSelections) {
+                toast(`You can choose up to ${maxSelections}. Tap a chosen option to switch.`, { id: "multi-limit" })
+                return
+              }
+              setMultiDraft({ index, choiceIds: [...selectedChoices, choiceId] })
             }}
             onTap={(value) => {
               const next = { ...answers, [question.id]: { kind: "tap" as const, value } }
@@ -235,13 +258,23 @@ export function TestPage() {
         >
           Back
         </Button>
-        {isSlider || answers[question.id] ? (
+        {isSlider || isMulti || answers[question.id] ? (
           <Button
             type="button"
             data-testid="next-question"
             className="h-11 flex-1"
-            disabled={calculating}
+            disabled={calculating || (isMulti && selectedChoices.length === 0)}
             onClick={() => {
+              if (isMulti) {
+                if (selectedChoices.length === 0) return
+                const next = {
+                  ...answers,
+                  [question.id]: { kind: "choices" as const, choiceIds: selectedChoices },
+                }
+                setAnswers(next)
+                advance(next, stamp(question.id))
+                return
+              }
               if (!isSlider && answers[question.id]) {
                 shownAt.current = performance.now()
                 setIndex((value) => Math.min(QUESTION_COUNT - 1, value + 1))

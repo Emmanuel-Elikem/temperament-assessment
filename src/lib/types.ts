@@ -40,10 +40,12 @@ export type Question = {
   leftColor?: string
   rightColor?: string
   choices?: Choice[]
+  maxSelections?: number
 }
 
 export type Answer =
   | { kind: "choice"; choiceId: string }
+  | { kind: "choices"; choiceIds: string[] }
   | { kind: "tap"; value: 0 | 1 | 2 | 3 }
   | { kind: "slider"; value: number }
 
@@ -65,6 +67,8 @@ export type ParticipantStatus = "in_progress" | "complete"
 export type Participant = {
   id: string
   name: string
+  firstName?: string
+  lastName?: string
   nameKey: string
   deviceKeyHash: string
   answers: Record<string, Answer>

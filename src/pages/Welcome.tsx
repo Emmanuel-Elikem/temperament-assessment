@@ -9,15 +9,17 @@ import { QUESTION_COUNT } from "@/data/questions.ts"
 import { PROFILES } from "@/data/temperaments.ts"
 import { startTest } from "@/lib/api.ts"
 import { listLocalTests, matchLocalTests, rememberTest, type LocalTest } from "@/lib/localTests.ts"
-import { isValidName } from "@/lib/names.ts"
+import { combineName, displayName, isValidName, isValidNamePart } from "@/lib/names.ts"
 
 export function WelcomePage() {
   const navigate = useNavigate()
-  const [name, setName] = useState("")
+  const [firstName, setFirstName] = useState("")
+  const [lastName, setLastName] = useState("")
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const matches = matchLocalTests(name)
+  const combinedQuery = combineName(firstName, lastName)
+  const matches = matchLocalTests(combinedQuery)
 
   function openLocal(test: LocalTest) {
     const path = test.status === "complete" ? `/result/${test.id}` : `/test/${test.id}`
@@ -25,9 +27,19 @@ export function WelcomePage() {
   }
 
   async function begin() {
-    const fullName = name.trim()
+    const first = displayName(firstName)
+    const last = displayName(lastName)
+    if (!first || !isValidNamePart(first)) {
+      setError("Enter your first name using letters.")
+      return
+    }
+    if (!last || !isValidNamePart(last)) {
+      setError("Enter your last name using letters.")
+      return
+    }
+    const fullName = combineName(first, last)
     if (!isValidName(fullName)) {
-      setError("Enter your full name, the way people in church know you.")
+      setError("Enter your first and last name, the way people in church know you.")
       return
     }
     const already = listLocalTests().find((test) => test.name.toLowerCase() === fullName.toLowerCase())
@@ -38,7 +50,7 @@ export function WelcomePage() {
     setBusy(true)
     setError(null)
     try {
-      const result = await startTest(fullName)
+      const result = await startTest(first, last)
       rememberTest({
         id: result.participant.id,
         name: result.participant.name,
@@ -86,23 +98,47 @@ export function WelcomePage() {
           void begin()
         }}
       >
-        <label htmlFor="full-name" className="text-sm font-medium">
-          Your full name
-        </label>
-        <p className="mt-1 text-xs text-muted-foreground">If you already started on this phone, your name will appear as you type. Another phone cannot open it.</p>
-        <Input
-          id="full-name"
-          data-testid="full-name"
-          autoComplete="name"
-          value={name}
-          placeholder="Ama Mensah"
-          className="mt-1.5 h-12 bg-card px-3 text-base"
-          onChange={(event) => {
-            setName(event.target.value)
-            setOpen(true)
-          }}
-          onFocus={() => setOpen(true)}
-        />
+        <p className="text-xs text-muted-foreground">If you already started on this phone, your name will appear as you type. Another phone cannot open it.</p>
+        <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor="first-name" className="text-sm font-medium">
+              First name
+            </label>
+            <Input
+              id="first-name"
+              data-testid="first-name"
+              autoComplete="given-name"
+              value={firstName}
+              placeholder="Ama"
+              className="mt-1.5 h-12 bg-card px-3 text-base"
+              onChange={(event) => {
+                setFirstName(event.target.value)
+                setError(null)
+                setOpen(true)
+              }}
+              onFocus={() => setOpen(true)}
+            />
+          </div>
+          <div>
+            <label htmlFor="last-name" className="text-sm font-medium">
+              Last name
+            </label>
+            <Input
+              id="last-name"
+              data-testid="last-name"
+              autoComplete="family-name"
+              value={lastName}
+              placeholder="Mensah"
+              className="mt-1.5 h-12 bg-card px-3 text-base"
+              onChange={(event) => {
+                setLastName(event.target.value)
+                setError(null)
+                setOpen(true)
+              }}
+              onFocus={() => setOpen(true)}
+            />
+          </div>
+        </div>
         {open && matches.length > 0 ? (
           <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-border bg-card shadow-lg" role="listbox">
             {matches.map((match) => (
@@ -112,7 +148,9 @@ export function WelcomePage() {
                   data-testid={`match-${match.id}`}
                   className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left text-sm hover:bg-muted"
                   onClick={() => {
-                    setName(match.name)
+                    const parts = match.name.split(" ")
+                    setFirstName(parts[0] ?? "")
+                    setLastName(parts.slice(1).join(" "))
                     setOpen(false)
                     openLocal(match)
                   }}

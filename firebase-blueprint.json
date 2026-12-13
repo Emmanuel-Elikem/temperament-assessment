@@ -1,0 +1,29 @@
+{
+  "entities": {
+    "Participant": {
+      "title": "Participant",
+      "description": "A church leader's temperament assessment session, answers, timings, and computed result.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique participant document ID." },
+        "name": { "type": "string", "description": "Leader's full display name." },
+        "nameKey": { "type": "string", "description": "Lowercased normalized name for search matching." },
+        "deviceKeyHash": { "type": "string", "description": "Salted SHA-256 hash of the device key used to lock resumption to the starting phone." },
+        "answers": { "type": "object", "description": "Map of question IDs to submitted Answer objects." },
+        "timings": { "type": "object", "description": "Map of question IDs to response durations in milliseconds." },
+        "status": { "type": "string", "enum": ["in_progress", "complete"], "description": "Assessment completion status." },
+        "result": { "type": "object", "description": "Computed temperament scores, blend, and answer quality, or null while in progress." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "ISO timestamp when the leader started." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "ISO timestamp of last progress save." },
+        "completedAt": { "type": "string", "format": "date-time", "description": "ISO timestamp when completed, or null." }
+      },
+      "required": ["id", "name", "nameKey", "deviceKeyHash", "answers", "timings", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/Participant" },
+      "description": "Server-only collection of leader temperament assessments accessed exclusively via Firebase Admin SDK."
+    }
+  }
+}

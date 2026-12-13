@@ -33,11 +33,11 @@ function deviceHeaders(deviceKey: string) {
   return { "Content-Type": "application/json", "X-Device-Key": deviceKey }
 }
 
-export async function startTest(name: string) {
+export async function startTest(firstName: string, lastName: string) {
   const response = await fetch("/api/participants", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ firstName, lastName, name: `${firstName.trim()} ${lastName.trim()}`.trim() }),
   })
   return read<{ participant: PublicParticipant; deviceKey: string; created: boolean }>(response)
 }
@@ -72,7 +72,12 @@ export async function finishTest(id: string, deviceKey: string) {
 
 export async function adminStatus() {
   const response = await fetch("/api/admin/status")
-  return read<{ mode: "configured" | "disabled"; enabled: boolean }>(response)
+  return read<{
+    mode: "configured" | "disabled"
+    enabled: boolean
+    passcodeEnabled?: boolean
+    googleAuth?: boolean
+  }>(response)
 }
 
 export async function adminLogin(passcode: string) {

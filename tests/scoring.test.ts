@@ -65,6 +65,17 @@ describe("scoring balance", () => {
     expect(home.earned.sanguine).toBe(0)
   })
 
+  it("awards points to both chosen temperaments on multi-select questions", () => {
+    const multi = QUESTIONS.find((question) => question.id === "q2")
+    if (!multi) throw new Error("missing multi-select question")
+    const part = contribution(multi, { kind: "choices", choiceIds: ["q2s", "q2c"] })
+    expect(part.earned.sanguine).toBe(1)
+    expect(part.earned.choleric).toBe(1)
+    expect(part.earned.melancholic).toBe(0)
+    expect(part.earned.phlegmatic).toBe(0)
+    expect(part.max.sanguine).toBe(1)
+  })
+
   it("breaks a percent tie with forced-choice answers, then a stable order", () => {
     const answers: Record<string, Answer> = {}
     for (const question of QUESTIONS) {

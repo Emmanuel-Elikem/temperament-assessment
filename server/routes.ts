@@ -3,16 +3,20 @@ import express from "express"
 import { z } from "zod"
 
 import { QUESTIONS } from "../src/data/questions.ts"
-import { isValidName } from "../src/lib/names.ts"
+import { combineName, displayName, isValidName, isValidNamePart } from "../src/lib/names.ts"
 import { buildResult, isComplete } from "../src/lib/scoring.ts"
 import type { Answer, Participant, Temperament } from "../src/lib/types.ts"
 import { TEMPERAMENTS } from "../src/lib/types.ts"
+import { isCloudSqlConfigured } from "../src/db/index.ts"
+import { getOrCreateUser } from "../src/db/users.ts"
+import { adminAuth } from "../src/lib/firebase-admin.ts"
 import { adminMode, passcodeMatches, signToken, verifyToken } from "./auth.ts"
 import { deviceKeyMatches, hashDeviceKey, newDeviceKey } from "./deviceKey.ts"
 import type { Store } from "./store.ts"
 
 const answerSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("choice"), choiceId: z.string().min(1).max(40) }),
+  z.object({ kind: z.literal("choices"), choiceIds: z.array(z.string().min(1).max(40)).min(1).max(4) }),
   z.object({ kind: z.literal("tap"), value: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]) }),
   z.object({ kind: z.literal("slider"), value: z.number().min(0).max(100) }),
 ])
@@ -66,12 +70,42 @@ function bearer(req: Request) {
   return header.startsWith("Bearer ") ? header.slice(7) : undefined
 }
 
-function requireAdmin(req: Request, res: Response, next: NextFunction) {
-  if (!verifyToken(bearer(req))) {
-    res.status(401).json({ error: "Enter the pastor's passcode again." })
+const DEFAULT_ADMIN_EMAILS = ["leunammeyetten@gmail.com"]
+
+function isAllowedAdminEmail(email: string | undefined): boolean {
+  if (!email) return false
+  const configured = (process.env.ADMIN_EMAILS || "")
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean)
+  const allowed = new Set([...DEFAULT_ADMIN_EMAILS, ...configured])
+  return allowed.has(email.toLowerCase())
+}
+
+async function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  const token = bearer(req)
+  if (!token) {
+    res.status(401).json({ error: "Sign in to open the pastor's dashboard." })
     return
   }
-  next()
+  if (verifyToken(token)) {
+    next()
+    return
+  }
+  try {
+    const decoded = await adminAuth.verifyIdToken(token)
+    if (!decoded.email_verified || !isAllowedAdminEmail(decoded.email)) {
+      res.status(403).json({ error: "This Google account does not have access to the pastor's dashboard." })
+      return
+    }
+    if (isCloudSqlConfigured()) {
+      await getOrCreateUser(decoded.uid, decoded.email ?? "")
+    }
+    next()
+  } catch (error) {
+    console.error("Admin token verification failed:", error)
+    res.status(401).json({ error: "Sign in again to open the pastor's dashboard." })
+  }
 }
 
 function publicView(participant: Participant) {
@@ -106,7 +140,19 @@ function knownAnswer(questionId: string, answer: Answer) {
   if (!question) return false
   if (question.type === "tap") return answer.kind === "tap"
   if (question.type === "scale" || question.type === "poles") return answer.kind === "slider"
-  return answer.kind === "choice" && (question.choices ?? []).some((choice) => choice.id === answer.choiceId)
+  const choices = question.choices ?? []
+  if (answer.kind === "choice") {
+    return choices.some((choice) => choice.id === answer.choiceId)
+  }
+  if (answer.kind === "choices") {
+    const maxSelections = question.maxSelections ?? 1
+    if (maxSelections <= 1) return false
+    const unique = new Set(answer.choiceIds)
+    if (unique.size !== answer.choiceIds.length) return false
+    if (answer.choiceIds.length < 1 || answer.choiceIds.length > maxSelections) return false
+    return answer.choiceIds.every((id) => choices.some((choice) => choice.id === id))
+  }
+  return false
 }
 
 async function ownedParticipant(store: Store, req: Request, res: Response) {
@@ -133,9 +179,21 @@ export function createRouter(store: Store) {
   })
 
   router.post("/participants", async (req, res) => {
-    const name = typeof req.body?.name === "string" ? req.body.name : ""
+    const hasSplitName = typeof req.body?.firstName === "string" || typeof req.body?.lastName === "string"
+    let name = ""
+    if (hasSplitName) {
+      const firstName = typeof req.body?.firstName === "string" ? displayName(req.body.firstName) : ""
+      const lastName = typeof req.body?.lastName === "string" ? displayName(req.body.lastName) : ""
+      if (!firstName || !isValidNamePart(firstName) || !lastName || !isValidNamePart(lastName)) {
+        res.status(400).json({ error: "Enter your first and last name, using letters." })
+        return
+      }
+      name = combineName(firstName, lastName)
+    } else {
+      name = typeof req.body?.name === "string" ? req.body.name : ""
+    }
     if (!isValidName(name)) {
-      res.status(400).json({ error: "Enter a full name, using letters." })
+      res.status(400).json({ error: "Enter your first and last name, using letters." })
       return
     }
     if (!withinLimit(createAttempts, clientKey(req), 40, 10 * 60 * 1000)) {
@@ -209,7 +267,9 @@ export function createRouter(store: Store) {
     const mode = adminMode()
     res.json({
       mode,
-      enabled: mode !== "disabled",
+      enabled: true,
+      passcodeEnabled: mode !== "disabled",
+      googleAuth: true,
     })
   })
 

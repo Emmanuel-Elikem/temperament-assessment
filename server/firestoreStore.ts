@@ -19,17 +19,19 @@ export function firestoreConfigured() {
 }
 
 export async function createFirestoreStore(): Promise<Store> {
-  const { applicationDefault, getApps, initializeApp } = await import("firebase-admin/app")
+  const { applicationDefault, getApp, getApps, initializeApp } = await import("firebase-admin/app")
   const { getFirestore } = await import("firebase-admin/firestore")
   const raw = JSON.parse(readFileSync(firebaseConfigPath(), "utf8")) as AppletConfig
   const projectId = raw.projectId || "demo-flc"
-  const app = getApps()[0] ?? initializeApp(
-    process.env.FIRESTORE_EMULATOR_HOST
-      ? { projectId }
-      : { credential: applicationDefault(), projectId },
-  )
-  const databaseId = raw.firestoreDatabaseId || "(default)"
-  const db = getFirestore(app, databaseId)
+  const app = getApps().length
+    ? getApp()
+    : initializeApp(
+        process.env.FIRESTORE_EMULATOR_HOST
+          ? { projectId }
+          : { credential: applicationDefault(), projectId },
+      )
+  const databaseId = raw.firestoreDatabaseId
+  const db = databaseId && databaseId !== "(default)" ? getFirestore(app, databaseId) : getFirestore(app)
   const collection = db.collection(COLLECTION)
 
   function decode(id: string, data: FirebaseFirestore.DocumentData | undefined): Participant | null {

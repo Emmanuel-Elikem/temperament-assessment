@@ -132,4 +132,38 @@ describe("participant and admin API", () => {
     const after = await request(app).get(`/api/participants/${id}`)
     expect(after.status).toBe(404)
   })
+
+  it("accepts first and last name, shows full name in admin, and validates multi-select answers", async () => {
+    const missingLast = await request(app).post("/api/participants").set(headers).send({ firstName: "Kwame", lastName: "" })
+    expect(missingLast.status).toBe(400)
+
+    const created = await request(app)
+      .post("/api/participants")
+      .set(headers)
+      .send({ firstName: "  Kwame ", lastName: " Osei-Mensah " })
+    expect(created.status).toBe(201)
+    expect(created.body.participant.name).toBe("Kwame Osei-Mensah")
+
+    const id = created.body.participant.id as string
+    const device = { ...headers, "X-Device-Key": created.body.deviceKey as string }
+
+    const validMulti = await request(app)
+      .patch(`/api/participants/${id}/answers`)
+      .set(device)
+      .send({ answers: { q2: { kind: "choices", choiceIds: ["q2s", "q2c"] } }, timings: { q2: 2800 } })
+    expect(validMulti.status).toBe(200)
+    expect(validMulti.body.participant.answers.q2).toEqual({ kind: "choices", choiceIds: ["q2s", "q2c"] })
+
+    const tooMany = await request(app)
+      .patch(`/api/participants/${id}/answers`)
+      .set(device)
+      .send({ answers: { q2: { kind: "choices", choiceIds: ["q2s", "q2c", "q2m"] } } })
+    expect(tooMany.status).toBe(400)
+
+    const singleOnly = await request(app)
+      .patch(`/api/participants/${id}/answers`)
+      .set(device)
+      .send({ answers: { q8: { kind: "choices", choiceIds: ["q8c", "q8s"] } } })
+    expect(singleOnly.status).toBe(400)
+  })
 })

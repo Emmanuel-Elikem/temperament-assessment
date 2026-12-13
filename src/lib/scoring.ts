@@ -26,6 +26,13 @@ export function contribution(question: Question, answer: Answer): { earned: Scor
     if (answer.kind === "choice") {
       const choice = question.choices?.find((item) => item.id === answer.choiceId)
       if (choice) add(earned, choice.temperament, 1)
+    } else if (answer.kind === "choices") {
+      const limit = question.maxSelections ?? 1
+      const uniqueIds = [...new Set(answer.choiceIds)].slice(0, limit)
+      for (const choiceId of uniqueIds) {
+        const choice = question.choices?.find((item) => item.id === choiceId)
+        if (choice) add(earned, choice.temperament, 1)
+      }
     }
     return { earned, max }
   }
@@ -186,7 +193,12 @@ export function peekLean(answers: Record<string, Answer>, questions: Question[] 
 }
 
 export function answeredCount(answers: Record<string, Answer>) {
-  return QUESTIONS.filter((question) => answers[question.id]).length
+  return QUESTIONS.filter((question) => {
+    const answer = answers[question.id]
+    if (!answer) return false
+    if (answer.kind === "choices") return answer.choiceIds.length > 0
+    return true
+  }).length
 }
 
 export function isComplete(answers: Record<string, Answer>) {

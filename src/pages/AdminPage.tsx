@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react"
+import { onAuthStateChanged, type User } from "firebase/auth"
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
 
 import { Shell } from "@/components/Shell.tsx"
 import { Badge } from "@/components/ui/badge"
@@ -28,14 +29,19 @@ import {
   adminStatus,
   type AdminRow,
 } from "@/lib/api.ts"
+import { auth, logOut, signInWithGoogle } from "@/lib/firebase.ts"
 import { TEMPERAMENTS, type Temperament } from "@/lib/types.ts"
 
 const TOKEN_KEY = "flc-admin-token"
 
 export function AdminPage() {
   const [mode, setMode] = useState<"configured" | "disabled" | null>(null)
-  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) ?? "")
+  const [googleEnabled, setGoogleEnabled] = useState(true)
+  const [authReady, setAuthReady] = useState(false)
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null)
+  const [passcodeToken, setPasscodeToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) ?? "")
   const [passcode, setPasscode] = useState("")
+  const [signingIn, setSigningIn] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [rows, setRows] = useState<AdminRow[] | null>(null)
   const [query, setQuery] = useState("")
@@ -44,24 +50,55 @@ export function AdminPage() {
   const [selected, setSelected] = useState<AdminRow | null>(null)
   const [pendingDelete, setPendingDelete] = useState<AdminRow | null>(null)
 
+  const getBearerToken = useCallback(async () => {
+    if (passcodeToken) return passcodeToken
+    if (firebaseUser) return firebaseUser.getIdToken()
+    return null
+  }, [firebaseUser, passcodeToken])
+
   useEffect(() => {
     adminStatus()
       .then((result) => {
         setMode(result.mode)
+        setGoogleEnabled(result.googleAuth ?? true)
       })
       .catch(() => setMode("disabled"))
   }, [])
 
   useEffect(() => {
-    if (!token) return
-    adminList(token)
-      .then((result) => setRows(result.participants))
+    return onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user)
+      setAuthReady(true)
+    })
+  }, [])
+
+  const isSignedIn = Boolean(passcodeToken || firebaseUser)
+
+  useEffect(() => {
+    if (!isSignedIn) return
+    let active = true
+    getBearerToken()
+      .then((token) => {
+        if (!token) return null
+        return adminList(token)
+      })
+      .then((result) => {
+        if (active && result) setRows(result.participants)
+      })
       .catch((caught: unknown) => {
-        sessionStorage.removeItem(TOKEN_KEY)
-        setToken("")
+        if (!active) return
+        if (passcodeToken) {
+          sessionStorage.removeItem(TOKEN_KEY)
+          setPasscodeToken("")
+        } else if (firebaseUser) {
+          void logOut()
+        }
         setError(caught instanceof Error ? caught.message : "Sign in again.")
       })
-  }, [token])
+    return () => {
+      active = false
+    }
+  }, [firebaseUser, getBearerToken, isSignedIn, passcodeToken])
 
   const filtered = useMemo(() => {
     return (rows ?? []).filter((row) => {
@@ -78,70 +115,110 @@ export function AdminPage() {
     count: completed.filter((row) => row.result?.primary === item).length,
   }))
 
-  async function signIn(event: FormEvent) {
+  async function signInPasscode(event: FormEvent) {
     event.preventDefault()
     setError(null)
     try {
       const result = await adminLogin(passcode)
       sessionStorage.setItem(TOKEN_KEY, result.token)
-      setToken(result.token)
+      setPasscodeToken(result.token)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "That passcode is not right.")
     }
   }
 
+  async function signInGoogle() {
+    setError(null)
+    setSigningIn(true)
+    try {
+      await signInWithGoogle()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not sign in with Google.")
+    } finally {
+      setSigningIn(false)
+    }
+  }
+
+  async function lockDashboard() {
+    sessionStorage.removeItem(TOKEN_KEY)
+    setPasscodeToken("")
+    setRows(null)
+    setError(null)
+    if (firebaseUser) {
+      await logOut()
+    }
+  }
+
   async function download() {
+    const token = await getBearerToken()
     if (!token) return
-    const blob = await adminExport(token)
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement("a")
-    link.href = url
-    link.download = "first-love-temperaments.csv"
-    link.click()
-    URL.revokeObjectURL(url)
+    try {
+      const blob = await adminExport(token)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = url
+      link.download = "first-love-temperaments.csv"
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The spreadsheet could not be downloaded.")
+    }
   }
 
   async function remove(row: AdminRow) {
+    const token = await getBearerToken()
     if (!token) return
-    await adminDelete(token, row.id)
-    setRows((current) => (current ?? []).filter((item) => item.id !== row.id))
-    setPendingDelete(null)
-    setSelected(null)
+    try {
+      await adminDelete(token, row.id)
+      setRows((current) => (current ?? []).filter((item) => item.id !== row.id))
+      setPendingDelete(null)
+      setSelected(null)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not remove this person.")
+    }
   }
 
-  if (mode === null) {
+  if (mode === null || !authReady) {
     return <Shell><p className="text-sm text-muted-foreground">Opening the dashboard...</p></Shell>
   }
 
-  if (mode === "disabled") {
-    return (
-      <Shell>
-        <h1 className="font-heading text-3xl">The dashboard is locked</h1>
-        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-          Set an ADMIN_PASSWORD secret before the pastor can see results. Nothing here is open without it.
-        </p>
-      </Shell>
-    )
-  }
-
-  if (!token) {
+  if (!isSignedIn) {
     return (
       <Shell>
         <h1 className="font-heading text-3xl">Pastor's dashboard</h1>
         <p className="mt-2 text-sm text-muted-foreground">See who has taken the test, and what came back.</p>
-        <form className="mt-6" onSubmit={signIn}>
-          <label htmlFor="passcode" className="text-sm font-medium">Passcode</label>
-          <Input
-            id="passcode"
-            data-testid="admin-passcode"
-            type="password"
-            value={passcode}
-            onChange={(event) => setPasscode(event.target.value)}
-            className="mt-1.5 h-12 bg-card px-3"
-          />
-          {error ? <p className="mt-2 text-sm text-destructive">{error}</p> : null}
-          <Button data-testid="admin-login" type="submit" className="mt-3 h-11 w-full">Open the list</Button>
-        </form>
+        {googleEnabled ? (
+          <div className="mt-6">
+            <Button
+              type="button"
+              data-testid="admin-google-login"
+              className="h-11 w-full"
+              disabled={signingIn}
+              onClick={() => void signInGoogle()}
+            >
+              {signingIn ? "Signing in..." : "Sign in with Google"}
+            </Button>
+          </div>
+        ) : null}
+        {mode === "configured" ? (
+          <form className="mt-6" onSubmit={signInPasscode}>
+            <label htmlFor="passcode" className="text-sm font-medium">
+              {googleEnabled ? "Or enter pastor passcode" : "Passcode"}
+            </label>
+            <Input
+              id="passcode"
+              data-testid="admin-passcode"
+              type="password"
+              value={passcode}
+              onChange={(event) => setPasscode(event.target.value)}
+              className="mt-1.5 h-12 bg-card px-3"
+            />
+            <Button data-testid="admin-login" type="submit" variant={googleEnabled ? "outline" : "default"} className="mt-3 h-11 w-full bg-card">
+              Open with passcode
+            </Button>
+          </form>
+        ) : null}
+        {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
       </Shell>
     )
   }
@@ -153,7 +230,7 @@ export function AdminPage() {
           <h1 className="font-heading text-3xl">Leaders</h1>
           <p className="text-sm text-muted-foreground">First Love Church, Cape Coast</p>
         </div>
-        <Button variant="outline" className="bg-card" onClick={() => { sessionStorage.removeItem(TOKEN_KEY); setToken("") }}>
+        <Button variant="outline" className="bg-card" onClick={() => void lockDashboard()}>
           Lock
         </Button>
       </div>

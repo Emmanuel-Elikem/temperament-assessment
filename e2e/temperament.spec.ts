@@ -10,12 +10,17 @@ async function answerCurrent(page: import("@playwright/test").Page) {
   }
 
   const before = await page.getByTestId("question").getAttribute("data-question-id")
+  const isMulti = (await page.getByTestId("question").getAttribute("data-multi-select")) === "true"
   const slider = page.getByTestId("slider")
   if (await slider.isVisible()) {
     await slider.fill("72")
     await page.getByTestId("next-question").click()
   } else if (await page.getByTestId("tap-2").isVisible()) {
     await page.getByTestId("tap-2").click()
+  } else if (isMulti) {
+    await page.locator("[data-testid^='choice-']").first().click()
+    await page.locator("[data-testid^='choice-']").nth(1).click()
+    await page.getByTestId("next-question").click()
   } else {
     await page.locator("[data-testid^='choice-']").first().click()
   }
@@ -28,14 +33,15 @@ async function answerCurrent(page: import("@playwright/test").Page) {
 test("a leader can pause, resume, finish, and the pastor can see them", async ({ page }) => {
   await page.goto("/")
   await expect(page.getByRole("heading", { name: "Why do you lead the way you do?" })).toBeVisible()
-  await page.getByTestId("full-name").fill("Kojo Boateng")
+  await page.getByTestId("first-name").fill("Kojo")
+  await page.getByTestId("last-name").fill("Boateng")
   await page.getByTestId("start-test").click()
   await expect(page.getByTestId("question")).toBeVisible()
 
   for (let step = 0; step < 4; step += 1) await answerCurrent(page)
 
   await page.goto("/")
-  await page.getByTestId("full-name").fill("Kojo")
+  await page.getByTestId("first-name").fill("Kojo")
   const match = page.locator("[data-testid^='match-']").first()
   await expect(match).toBeVisible()
   await match.click()
