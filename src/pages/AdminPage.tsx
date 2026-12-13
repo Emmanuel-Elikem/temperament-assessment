@@ -120,7 +120,7 @@ export function AdminPage() {
       <Shell>
         <h1 className="font-heading text-3xl">The dashboard is locked</h1>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-          Set an ADMIN_PASSCODE secret before the pastor can see results. Nothing here is open without it.
+          Set an ADMIN_PASSWORD secret before the pastor can see results. Nothing here is open without it.
         </p>
       </Shell>
     )

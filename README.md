@@ -13,17 +13,19 @@ npm run dev
 
 Open the address printed in the terminal. With no database configured, answers are stored in `data/db.json`.
 
-If `ADMIN_PASSCODE` is not set and you are not in production, the pastor's passcode is `flc-dev`. Set your own before sharing the app:
+If `ADMIN_PASSWORD` is not set and you are not in production, the pastor's passcode is `flc-dev`. Set your own before sharing the app:
 
 ```bash
-ADMIN_PASSCODE=choose-a-passcode npm run dev
+ADMIN_PASSWORD=choose-a-passcode npm run dev
 ```
+
+`ADMIN_PASSCODE` is accepted as another name for the same secret.
 
 ## Scripts
 
 - `npm run dev` starts the Express server with the Vite app.
 - `npm run build` builds the client and bundles the server to `dist/server.cjs`.
-- `npm start` serves the production build. Set `ADMIN_PASSCODE` or the dashboard stays locked.
+- `npm start` serves the production build. Set `ADMIN_PASSWORD` or the dashboard stays locked.
 - `npm test` runs the scoring and API tests.
 - `npm run test:e2e` runs the browser test.
 - `npm run lint` typechecks the project.
@@ -32,7 +34,7 @@ ADMIN_PASSCODE=choose-a-passcode npm run dev
 
 1. Import this repository in AI Studio Build (Add files, then Import from GitHub).
 2. When asked, enable Firebase so results are stored in Firestore. The server is the only thing that talks to the database. `firestore.rules` denies browser access.
-3. In Settings, add a secret named `ADMIN_PASSCODE`.
+3. In Settings, add a secret named `ADMIN_PASSWORD` (or `ADMIN_PASSCODE`). That is the pastor's passcode. Pick any value.
 4. Use Share, then Publish. The app listens on `PORT` (Cloud Run sets this, otherwise 3000).
 
 The production start script is `node dist/server.cjs`. Do not add a root `server.js`; that file can make AI Studio boot a static server and skip these API routes.

@@ -5,14 +5,19 @@ const TWELVE_HOURS = 12 * 60 * 60 * 1000
 
 export type AdminMode = "configured" | "dev-default" | "disabled"
 
+function configuredPasscode() {
+  return process.env.ADMIN_PASSWORD || process.env.ADMIN_PASSCODE || ""
+}
+
 export function adminMode(): AdminMode {
-  if (process.env.ADMIN_PASSCODE) return "configured"
+  if (configuredPasscode()) return "configured"
   if (process.env.NODE_ENV === "production") return "disabled"
   return "dev-default"
 }
 
 export function activePasscode() {
-  if (process.env.ADMIN_PASSCODE) return process.env.ADMIN_PASSCODE
+  const configured = configuredPasscode()
+  if (configured) return configured
   if (process.env.NODE_ENV === "production") return null
   return DEV_PASSCODE
 }
