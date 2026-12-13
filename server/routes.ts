@@ -7,7 +7,7 @@ import { isValidName, nameKey } from "../src/lib/names.ts"
 import { buildResult, isComplete } from "../src/lib/scoring.ts"
 import type { Answer, Participant, Temperament } from "../src/lib/types.ts"
 import { TEMPERAMENTS } from "../src/lib/types.ts"
-import { adminMode, passcodeMatches, signToken, verifyToken, DEV_PASSCODE } from "./auth.ts"
+import { adminMode, passcodeMatches, signToken, verifyToken } from "./auth.ts"
 import type { Store } from "./store.ts"
 
 const answerSchema = z.discriminatedUnion("kind", [
@@ -22,6 +22,19 @@ const progressSchema = z.object({
 })
 
 const loginAttempts = new Map<string, { count: number; resetAt: number }>()
+const createAttempts = new Map<string, { count: number; resetAt: number }>()
+
+function withinLimit(bucket: Map<string, { count: number; resetAt: number }>, key: string, max: number, windowMs: number) {
+  const now = Date.now()
+  const current = bucket.get(key)
+  if (!current || current.resetAt <= now) {
+    bucket.set(key, { count: 1, resetAt: now + windowMs })
+    return true
+  }
+  if (current.count >= max) return false
+  current.count += 1
+  return true
+}
 
 function clientKey(req: Request) {
   return req.ip || req.socket.remoteAddress || "local"
@@ -129,6 +142,10 @@ export function createRouter(store: Store) {
       res.json({ participant: publicView(existing), created: false })
       return
     }
+    if (!withinLimit(createAttempts, clientKey(req), 40, 10 * 60 * 1000)) {
+      res.status(429).json({ error: "Too many new names just now. Wait a few minutes and try again." })
+      return
+    }
     const created = await store.create(name)
     res.status(201).json({ participant: publicView(created), created: true })
   })
@@ -200,7 +217,6 @@ export function createRouter(store: Store) {
     res.json({
       mode,
       enabled: mode !== "disabled",
-      devPasscode: mode === "dev-default" ? DEV_PASSCODE : null,
     })
   })
 

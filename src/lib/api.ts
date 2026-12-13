@@ -72,7 +72,7 @@ export async function finishTest(id: string) {
 
 export async function adminStatus() {
   const response = await fetch("/api/admin/status")
-  return read<{ mode: "configured" | "dev-default" | "disabled"; enabled: boolean; devPasscode: string | null }>(response)
+  return read<{ mode: "configured" | "disabled"; enabled: boolean }>(response)
 }
 
 export async function adminLogin(passcode: string) {

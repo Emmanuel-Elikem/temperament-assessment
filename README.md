@@ -13,7 +13,7 @@ npm run dev
 
 Open the address printed in the terminal. With no database configured, answers are stored in `data/db.json`.
 
-If `ADMIN_PASSWORD` is not set and you are not in production, the pastor's passcode is `flc-dev`. Set your own before sharing the app:
+The pastor's dashboard stays locked until you set a passcode. Pick any one:
 
 ```bash
 ADMIN_PASSWORD=choose-a-passcode npm run dev

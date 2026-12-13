@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto"
 import { mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -8,8 +9,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { QUESTIONS } from "../src/data/questions.ts"
 import type { Answer } from "../src/lib/types.ts"
 import { createApp } from "../server.ts"
-import { DEV_PASSCODE } from "../server/auth.ts"
 import { createJsonStore } from "../server/jsonStore.ts"
+
+const pastorPasscode = randomBytes(18).toString("base64url")
 
 const headers = {
   Origin: "http://127.0.0.1:4317",
@@ -45,6 +47,7 @@ describe("participant and admin API", () => {
     dir = await mkdtemp(path.join(os.tmpdir(), "flc-"))
     delete process.env.ADMIN_PASSCODE
     delete process.env.DATABASE_URL
+    process.env.ADMIN_PASSWORD = pastorPasscode
     process.env.NODE_ENV = "test"
     app = createApp(createJsonStore(path.join(dir, "db.json")))
   })
@@ -104,7 +107,7 @@ describe("participant and admin API", () => {
     const badLogin = await request(app).post("/api/admin/login").set(headers).send({ passcode: "nope" })
     expect(badLogin.status).toBe(401)
 
-    const login = await request(app).post("/api/admin/login").set(headers).send({ passcode: DEV_PASSCODE })
+    const login = await request(app).post("/api/admin/login").set(headers).send({ passcode: pastorPasscode })
     expect(login.status).toBe(200)
     const token = login.body.token as string
 

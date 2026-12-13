@@ -33,8 +33,7 @@ import { TEMPERAMENTS, type Temperament } from "@/lib/types.ts"
 const TOKEN_KEY = "flc-admin-token"
 
 export function AdminPage() {
-  const [mode, setMode] = useState<"configured" | "dev-default" | "disabled" | null>(null)
-  const [devPasscode, setDevPasscode] = useState<string | null>(null)
+  const [mode, setMode] = useState<"configured" | "disabled" | null>(null)
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) ?? "")
   const [passcode, setPasscode] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -49,7 +48,6 @@ export function AdminPage() {
     adminStatus()
       .then((result) => {
         setMode(result.mode)
-        setDevPasscode(result.devPasscode)
       })
       .catch(() => setMode("disabled"))
   }, [])
@@ -141,9 +139,6 @@ export function AdminPage() {
             onChange={(event) => setPasscode(event.target.value)}
             className="mt-1.5 h-12 bg-card px-3"
           />
-          {mode === "dev-default" && devPasscode ? (
-            <p className="mt-2 text-xs text-muted-foreground">Local testing passcode: {devPasscode}</p>
-          ) : null}
           {error ? <p className="mt-2 text-sm text-destructive">{error}</p> : null}
           <Button data-testid="admin-login" type="submit" className="mt-3 h-11 w-full">Open the list</Button>
         </form>
